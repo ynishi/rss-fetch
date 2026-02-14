@@ -9,6 +9,9 @@ const MAX_FEED_SIZE: u64 = 10 * 1024 * 1024;
 /// Maximum article response size (5 MB).
 const MAX_ARTICLE_SIZE: u64 = 5 * 1024 * 1024;
 
+/// Default maximum number of entries returned by "list" action.
+pub const DEFAULT_LIST_LIMIT: usize = 20;
+
 /// A single RSS/Atom feed entry with an assigned numeric ID.
 #[derive(Debug, Clone)]
 pub struct FeedEntry {
@@ -177,7 +180,10 @@ pub async fn fetch_and_parse_feed(
 }
 
 /// Format a list of feed entries as a Markdown table.
-pub fn format_entries_as_markdown(feed_title: &str, entries: &[FeedEntry]) -> String {
+///
+/// `total` is the total number of entries in the feed (before truncation).
+/// When `total > entries.len()`, a note about truncation is appended.
+pub fn format_entries_as_markdown(feed_title: &str, entries: &[FeedEntry], total: usize) -> String {
     let mut out = String::with_capacity(entries.len() * 100);
     out.push_str(&format!("## {feed_title}\n\n"));
     out.push_str("| # | Title | Date |\n");
@@ -191,10 +197,18 @@ pub fn format_entries_as_markdown(feed_title: &str, entries: &[FeedEntry]) -> St
         ));
     }
 
-    out.push_str(&format!(
-        "\n*{} articles. Use `get` with # to read.*",
-        entries.len()
-    ));
+    if total > entries.len() {
+        out.push_str(&format!(
+            "\n*Showing {} of {} articles. Use `limit` to see more. Use `get` with # to read.*",
+            entries.len(),
+            total
+        ));
+    } else {
+        out.push_str(&format!(
+            "\n*{} articles. Use `get` with # to read.*",
+            entries.len()
+        ));
+    }
     out
 }
 
@@ -348,10 +362,25 @@ mod tests {
             published: "2026-02-14".to_string(),
             summary: "A test".to_string(),
         }];
-        let md = format_entries_as_markdown("Test Feed", &entries);
+        let md = format_entries_as_markdown("Test Feed", &entries, 1);
         assert!(md.contains("| 1 |"));
         assert!(md.contains("Test Article"));
         assert!(md.contains("## Test Feed"));
+        assert!(md.contains("1 articles."));
+    }
+
+    #[test]
+    fn format_markdown_table_truncated() {
+        let entries = vec![FeedEntry {
+            id: 1,
+            title: "Article".to_string(),
+            url: "https://example.com/1".to_string(),
+            published: "2026-02-14".to_string(),
+            summary: String::new(),
+        }];
+        let md = format_entries_as_markdown("Feed", &entries, 50);
+        assert!(md.contains("Showing 1 of 50 articles"));
+        assert!(md.contains("Use `limit` to see more"));
     }
 
     #[tokio::test]

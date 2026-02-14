@@ -26,6 +26,10 @@ struct RssFetchRequest {
     /// Article ID from a previous "list" result (required for "get" action).
     #[serde(default)]
     id: Option<u32>,
+
+    /// Maximum number of articles to return for "list" action (default: 20).
+    #[serde(default)]
+    limit: Option<usize>,
 }
 
 // ---------------------------------------------------------------------------
@@ -54,14 +58,14 @@ impl Server {
     }
 
     #[tool(description = "Fetch RSS/Atom feeds and read articles. \
-        action=\"list\": pass url to get article list as markdown table. \
+        action=\"list\": pass url to get article list as markdown table (default: 20 articles, use limit to change). \
         action=\"get\": pass id (number from list) to read full article text.")]
     async fn rss_fetch(
         &self,
         Parameters(req): Parameters<RssFetchRequest>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         match req.action.as_str() {
-            "list" => self.handle_list(req.url).await,
+            "list" => self.handle_list(req.url, req.limit).await,
             "get" => self.handle_get(req.id).await,
             other => Ok(CallToolResult::error(vec![Content::text(format!(
                 "Unknown action: \"{other}\". Use \"list\" or \"get\"."
@@ -98,7 +102,11 @@ impl ServerHandler for Server {
 // ---------------------------------------------------------------------------
 
 impl Server {
-    async fn handle_list(&self, url: Option<String>) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn handle_list(
+        &self,
+        url: Option<String>,
+        limit: Option<usize>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
         let url = match url {
             Some(u) if !u.is_empty() => u,
             _ => {
@@ -108,16 +116,21 @@ impl Server {
             }
         };
 
+        let limit = limit.unwrap_or(rss_fetch::DEFAULT_LIST_LIMIT);
+
         let (feed_title, parsed) = rss_fetch::fetch_and_parse_feed(&self.client, &url)
             .await
             .map_err(|e| mcp_error(format!("Failed to fetch/parse feed: {e}")))?;
 
+        let total = parsed.len();
+        let truncated = parsed.into_iter().take(limit).collect::<Vec<_>>();
+
         let entries = self
             .store
-            .store_entries(parsed)
+            .store_entries(truncated)
             .await
             .map_err(|e| mcp_error(format!("Failed to store entries: {e}")))?;
-        let md = rss_fetch::format_entries_as_markdown(&feed_title, &entries);
+        let md = rss_fetch::format_entries_as_markdown(&feed_title, &entries, total);
 
         Ok(CallToolResult::success(vec![Content::text(md)]))
     }
