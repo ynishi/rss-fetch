@@ -1,0 +1,40 @@
+[package]
+name = "rss-fetch"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "MCP server for fetching and reading RSS/Atom feeds"
+license = "MIT"
+repository = "https://github.com/ynishi/rss-fetch"
+homepage = "https://github.com/ynishi/rss-fetch"
+documentation = "https://docs.rs/rss-fetch"
+readme = "README.md"
+keywords = ["rss", "atom", "feed", "mcp", "reader"]
+categories = ["command-line-utilities", "web-programming"]
+authors = ["Yutaka Nishimura"]
+
+[lib]
+name = "rss_fetch"
+
+[[bin]]
+name = "rss-fetch-mcp"
+path = "src/main.rs"
+
+[dependencies]
+rmcp = { version = "0.15", features = ["server", "transport-io"] }
+feed-rs = "2.3"
+reqwest = { version = "0.12", features = ["rustls-tls"], default-features = false }
+html2text = "0.14"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+schemars = "1.0"
+anyhow = "1"
+chrono = "0.4"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full", "test-util"] }
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"
